@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ECG Simulator Lead II</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #eaf4fb;
+    --surface:   #f5fafd;
+    --card:      #ffffff;
+    --border:    rgba(30,120,200,0.12);
+    --border-md: rgba(30,120,200,0.22);
+    --text:      #1a2a3a;
+    --muted:     #5a7a99;
+    --green:     #0e7fc2;
+    --green-dim: rgba(14,127,194,0.10);
+    --red:       rgba(220,50,50,0.18);
+    --red-maj:   rgba(220,50,50,0.38);
+    --accent:    #0e7fc2;
+    --radius:    10px;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: 14px;
+    min-height: 100vh;
+    padding: 24px 20px 40px;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .logo-pulse {
+    width: 32px;
+    height: 32px;
+  }
+
+  h1 {
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
+  h1 span { color: #0e7fc2; }
+
+  .status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    transition: all 0.2s;
+  }
+
+  .status-badge.running {
+    color: #0e7fc2;
+    border-color: rgba(14,127,194,0.35);
+    background: rgba(14,127,194,0.08);
+  }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .status-badge.running .dot { animation: blink 1s step-end infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+ 
+  .canvas-wrap {
+    position: relative;
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-bottom: 16px;
+  }
+
+  #ecg-canvas { display: block; width: 100%; height: 220px; }
+
+  .canvas-label {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    font-size: 11px;
+    font-family: monospace;
+    color: rgba(255,255,255,0.35);
+    letter-spacing: 0.05em;
+  }
+
+  .canvas-speed {
+    position: absolute;
+    bottom: 10px;
+    right: 12px;
+    font-size: 10px;
+    font-family: monospace;
+    color: rgba(255,255,255,0.25);
+  }
+
+  
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .metric {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+  }
+
+  .metric-label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 6px;
+  }
+
+  .metric-value {
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .metric-unit {
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 400;
+    margin-left: 2px;
+  }
+
+  .metric.highlight { border-color: rgba(14,127,194,0.35); background: #e8f4fb; }
+  .metric.highlight .metric-value { color: #0e7fc2; }
+
+  
+  .controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  @media (max-width: 520px) { .controls { grid-template-columns: 1fr; } }
+
+  .ctrl-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+
+  .ctrl-title {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 12px;
+  }
+
+  .ctrl-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .ctrl-row:last-child { margin-bottom: 0; }
+
+  .ctrl-name {
+    font-size: 13px;
+    color: var(--muted);
+    min-width: 80px;
+  }
+
+  .ctrl-val {
+    font-size: 13px;
+    font-weight: 600;
+    min-width: 54px;
+    text-align: right;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type=range] {
+    flex: 1;
+    -webkit-appearance: none;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(14,127,194,0.2);
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #0e7fc2;
+    cursor: pointer;
+    transition: transform 0.1s;
+  }
+
+  input[type=range]::-webkit-slider-thumb:active { transform: scale(1.3); }
+
+  select {
+    width: 100%;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border-md);
+    border-radius: 6px;
+    padding: 7px 10px;
+    font-size: 13px;
+    cursor: pointer;
+    outline: none;
+    margin-top: 2px;
+  }
+
+  select:focus { border-color: rgba(14,127,194,0.5); }
+
+  
+  .btn-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    border: 1px solid var(--border-md);
+    background: var(--card);
+    color: var(--text);
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  }
+
+  button:hover { background: rgba(255,255,255,0.07); }
+  button:active { transform: scale(0.97); }
+
+  button.btn-start {
+    background: #0e7fc2;
+    color: #fff;
+    border-color: #0e7fc2;
+    font-weight: 600;
+  }
+
+  button.btn-start:hover { background: #1a90d4; }
+
+  button.btn-danger {
+    color: #ff6b6b;
+    border-color: rgba(255,107,107,0.3);
+  }
+
+  
+  .rhythm-tag {
+    display: inline-block;
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 20px;
+    background: rgba(14,127,194,0.10);
+    color: #0e7fc2;
+    border: 1px solid rgba(14,127,194,0.25);
+    font-weight: 500;
+    margin-top: 4px;
+  }
+
+  
+  footer {
+    margin-top: 24px;
+    text-align: center;
+    font-size: 11px;
+    color: rgba(30,80,140,0.35);
+    letter-spacing: 0.04em;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <svg class="logo-pulse" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect width="32" height="32" rx="8" fill="#0e7fc2" fill-opacity="0.1"/>
+      <polyline points="2,16 8,16 10,10 14,22 18,8 22,22 24,16 30,16"
+                stroke="#0e7fc2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    </svg>
+    <h1>ECG <span>Simulator</span> Lead II</h1>
+  </div>
+  <div class="status-badge" id="status-badge">
+    <span class="dot"></span>
+    <span id="status-text">stopped</span>
+  </div>
+</header>
+
+
+<div class="canvas-wrap">
+  <canvas id="ecg-canvas" role="img" aria-label="Real-time ECG waveform for Lead II"></canvas>
+  <span class="canvas-label">Lead II &nbsp;·&nbsp; 25 mm/s &nbsp;·&nbsp; 10 mm/mV</span>
+  <span class="canvas-speed">500 Hz</span>
+</div>
+
+
+<div class="metrics">
+  <div class="metric highlight">
+    <div class="metric-label">Heart Rate</div>
+    <div class="metric-value" id="m-hr">72<span class="metric-unit">bpm</span></div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">RR Interval</div>
+    <div class="metric-value" id="m-rr">833<span class="metric-unit">ms</span></div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">PR Interval</div>
+    <div class="metric-value" id="m-pr">144<span class="metric-unit">ms</span></div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">QRS Duration</div>
+    <div class="metric-value" id="m-qrs">80<span class="metric-unit">ms</span></div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">QT Interval</div>
+    <div class="metric-value" id="m-qt">381<span class="metric-unit">ms</span></div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">Rhythm</div>
+    <div class="metric-value" style="font-size:13px;padding-top:4px">
+      <div class="rhythm-tag" id="m-rhythm">Normal sinus rhythm</div>
+    </div>
+  </div>
+</div>
+
+
+<div class="controls">
+  <div class="ctrl-card">
+    <div class="ctrl-title">Signal Parameters</div>
+
+    <div class="ctrl-row">
+      <span class="ctrl-name">Heart Rate</span>
+      <input type="range" id="sl-hr" min="30" max="180" value="72" step="1">
+      <span class="ctrl-val" id="out-hr">72 bpm</span>
+    </div>
+
+    <div class="ctrl-row">
+      <span class="ctrl-name">Amplitude</span>
+      <input type="range" id="sl-amp" min="0.3" max="2.0" value="1.0" step="0.1">
+      <span class="ctrl-val" id="out-amp">1.0×</span>
+    </div>
+
+    <div class="ctrl-row">
+      <span class="ctrl-name">Noise</span>
+      <input type="range" id="sl-noise" min="0" max="3" value="1" step="1">
+      <span class="ctrl-val" id="out-noise">Low</span>
+    </div>
+  </div>
+
+  <div class="ctrl-card">
+    <div class="ctrl-title">Rhythm Mode</div>
+    <select id="sel-mode">
+      <option value="normal">Normal Sinus Rhythm</option>
+      <option value="afib">Atrial Fibrillation (AFib)</option>
+      <option value="bradycardia">Sinus Bradycardia</option>
+      <option value="tachycardia">Sinus Tachycardia</option>
+    </select>
+    <div style="margin-top:14px">
+      <div class="ctrl-title">Display Window</div>
+      <div class="ctrl-row" style="margin-top:8px">
+        <span class="ctrl-name">Sweep</span>
+        <input type="range" id="sl-sweep" min="3" max="12" value="6" step="1">
+        <span class="ctrl-val" id="out-sweep">6 s</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<div class="btn-row">
+  <button class="btn-start" id="btn-start">▶ Start</button>
+  <button id="btn-stop">⏸ Pause</button>
+  <button id="btn-reset" class="btn-danger">↺ Reset</button>
+  <button id="btn-csv">⬇ Export CSV</button>
+</div>
+
+<footer>
+  Demo model &nbsp;·&nbsp; McSharry et al. (2003) IEEE Trans. Biomed. Eng.
+</footer>
+
+
+<script>
+
+const SAMPLE_RATE = 500;
+const MM_PER_SEC  = 25;
+
+
+const MORPHOLOGY = {
+  normal: {
+    pAmp:0.12, qAmp:0.03,  rAmp:0.90, sAmp:0.15, tAmp:0.28,
+    prFrac:0.18, qrsW:0.04, pW:0.04,  tW:0.07,  stFrac:0.08, tFrac:0.20
+  },
+  afib: {
+    pAmp:0.00, qAmp:0.03,  rAmp:0.90, sAmp:0.15, tAmp:0.28,
+    prFrac:0.18, qrsW:0.04, pW:0.04,  tW:0.07,  stFrac:0.08, tFrac:0.20
+  },
+  bradycardia: {
+    pAmp:0.12, qAmp:0.025, rAmp:0.85, sAmp:0.12, tAmp:0.30,
+    prFrac:0.18, qrsW:0.04, pW:0.045, tW:0.08,  stFrac:0.10, tFrac:0.22
+  },
+  tachycardia: {
+    pAmp:0.10, qAmp:0.03,  rAmp:0.88, sAmp:0.14, tAmp:0.22,
+    prFrac:0.14, qrsW:0.04, pW:0.035, tW:0.055, stFrac:0.06, tFrac:0.14
+  }
+};
+
+const RHYTHMS = {
+  normal:      'Normal sinus rhythm',
+  afib:        'Atrial fibrillation',
+  bradycardia: 'Sinus bradycardia',
+  tachycardia: 'Sinus tachycardia'
+};
+
+
+function gaussian(x, mu, sigma) {
+  return Math.exp(-0.5 * Math.pow((x - mu) / sigma, 2));
+}
+
+function beatSample(t, period, m, amp) {
+  const tp = t / period;
+  const p  =  m.pAmp * amp * gaussian(tp, m.prFrac * 0.5,         m.pW);
+  const q  = -m.qAmp * amp * gaussian(tp, m.prFrac - m.qrsW*0.3,  m.qrsW*0.15);
+  const r  =  m.rAmp * amp * gaussian(tp, m.prFrac,               m.qrsW*0.12);
+  const s  = -m.sAmp * amp * gaussian(tp, m.prFrac + m.qrsW*0.3,  m.qrsW*0.15);
+  const tc =  m.prFrac + m.qrsW + m.stFrac + m.tFrac*0.5;
+  const tv =  m.tAmp  * amp * gaussian(tp, tc,                    m.tW);
+  return p + q + r + s + tv;
+}
+
+function noiseVal(level, amp) {
+  const mag = [0, 0.01, 0.025, 0.06][Math.min(level, 3)];
+  return (Math.random() - 0.5) * 2 * mag * amp;
+}
+
+function getRRms(hr, mode) {
+  const base = 60000 / hr;
+  return mode === 'afib' ? base + (Math.random() - 0.5) * base * 0.30 : base;
+}
+
+function calculateIntervals(hr, mode) {
+  const rr = Math.round(60000 / hr);
+  const m  = MORPHOLOGY[mode] || MORPHOLOGY.normal;
+  return {
+    hr,
+    rr,
+    pr:     mode === 'afib' ? null : Math.round(m.prFrac * rr * 0.9),
+    qrs:    Math.round(m.qrsW * rr * 2.2),
+    qt:     Math.round(rr * 0.4 * Math.sqrt(rr / 1000) * 0.88),
+    rhythm: RHYTHMS[mode] || 'Unknown'
+  };
+}
+
+
+const canvas     = document.getElementById('ecg-canvas');
+const ctx        = canvas.getContext('2d');
+let running      = false;
+let animId       = null;
+let beatPhase    = 0;
+let curPeriod    = 0;
+let scrollBuf    = [];
+let csvBuf       = [];
+let sampleIdx    = 0;
+
+
+function getParams() {
+  return {
+    hr:    parseInt(document.getElementById('sl-hr').value),
+    amp:   parseFloat(document.getElementById('sl-amp').value),
+    noise: parseInt(document.getElementById('sl-noise').value),
+    mode:  document.getElementById('sel-mode').value,
+    sweep: parseInt(document.getElementById('sl-sweep').value)
+  };
+}
+
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width  = Math.round(rect.width);
+  canvas.height = 220;
+}
+
+
+function drawGrid(W, H, sweep) {
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+
+  const mmPx = W / (sweep * MM_PER_SEC);
+  ctx.lineWidth = 0.5;
+  for (let x = 0; x <= W; x += mmPx) {
+    ctx.strokeStyle = Math.round(x / mmPx) % 5 === 0
+      ? 'rgba(220,50,50,0.38)' : 'rgba(220,50,50,0.15)';
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = 0; y <= H; y += mmPx) {
+    ctx.strokeStyle = Math.round(y / mmPx) % 5 === 0
+      ? 'rgba(220,50,50,0.38)' : 'rgba(220,50,50,0.15)';
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+}
+
+function drawTrace(W, H, sweep) {
+  if (scrollBuf.length < 2) return;
+  const baseline  = H * 0.55;
+  const yScale    = H * 0.36;
+  const totalPts  = Math.round(sweep * SAMPLE_RATE);
+  const start     = Math.max(0, scrollBuf.length - totalPts);
+
+  ctx.strokeStyle = '#0e4fa0';
+  ctx.lineWidth   = 1.6;
+  ctx.lineJoin    = 'round';
+  ctx.beginPath();
+  for (let i = start; i < scrollBuf.length; i++) {
+    const x = ((i - start) / totalPts) * W;
+    const y = baseline - scrollBuf[i] * yScale;
+    i === start ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+ 
+  const cx = ((scrollBuf.length - start) / totalPts) * W;
+  ctx.strokeStyle = 'rgba(0,0,0,0.06)';
+  ctx.lineWidth   = 1;
+  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+}
+
+
+const SPF = Math.round(SAMPLE_RATE / 60);   // samples per frame at 60fps
+
+function tick() {
+  const { hr, amp, noise, mode, sweep } = getParams();
+  const m = MORPHOLOGY[mode] || MORPHOLOGY.normal;
+
+  for (let s = 0; s < SPF; s++) {
+    if (curPeriod === 0)
+      curPeriod = Math.round((getRRms(hr, mode) / 1000) * SAMPLE_RATE);
+
+    const v = beatSample(beatPhase, curPeriod, m, amp) + noiseVal(noise, amp);
+    scrollBuf.push(v);
+    csvBuf.push({ t: ((sampleIdx / SAMPLE_RATE) * 1000).toFixed(2), v: v.toFixed(5) });
+    sampleIdx++;
+
+    const maxBuf = sweep * SAMPLE_RATE + 50;
+    if (scrollBuf.length > maxBuf)
+      scrollBuf.splice(0, scrollBuf.length - maxBuf);
+
+    beatPhase++;
+    if (beatPhase >= curPeriod) { beatPhase = 0; curPeriod = 0; }
+  }
+
+  const W = canvas.width, H = canvas.height;
+  drawGrid(W, H, sweep);
+  drawTrace(W, H, sweep);
+
+  if (running) animId = requestAnimationFrame(tick);
+}
+
+
+function updateMetrics() {
+  const { hr, mode } = getParams();
+  const iv = calculateIntervals(hr, mode);
+  document.getElementById('m-hr').innerHTML      = iv.hr + '<span class="metric-unit">bpm</span>';
+  document.getElementById('m-rr').innerHTML      = iv.rr + '<span class="metric-unit">ms</span>';
+  document.getElementById('m-pr').innerHTML      = (iv.pr !== null ? iv.pr : '—') + '<span class="metric-unit">ms</span>';
+  document.getElementById('m-qrs').innerHTML     = iv.qrs + '<span class="metric-unit">ms</span>';
+  document.getElementById('m-qt').innerHTML      = iv.qt + '<span class="metric-unit">ms</span>';
+  document.getElementById('m-rhythm').textContent = iv.rhythm;
+}
+
+
+function setStatus(on) {
+  const b = document.getElementById('status-badge');
+  const t = document.getElementById('status-text');
+  b.className = 'status-badge' + (on ? ' running' : '');
+  t.textContent = on ? 'running' : 'stopped';
+}
+
+
+document.getElementById('btn-start').onclick = () => {
+  if (running) return;
+  running = true;
+  setStatus(true);
+  animId = requestAnimationFrame(tick);
+};
+
+document.getElementById('btn-stop').onclick = () => {
+  if (!running) return;
+  running = false;
+  setStatus(false);
+  cancelAnimationFrame(animId);
+};
+
+document.getElementById('btn-reset').onclick = () => {
+  running = false;
+  setStatus(false);
+  cancelAnimationFrame(animId);
+  beatPhase = 0; curPeriod = 0;
+  scrollBuf = []; csvBuf = []; sampleIdx = 0;
+  resize();
+  const { sweep } = getParams();
+  drawGrid(canvas.width, canvas.height, sweep);
+};
+
+document.getElementById('btn-csv').onclick = () => {
+  if (csvBuf.length === 0) {
+    alert('No data yet — start the simulation first.');
+    return;
+  }
+  const rows = ['time_ms,voltage_mV', ...csvBuf.map(r => r.t + ',' + r.v)];
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = 'ecg_lead_ii.csv'; a.click();
+  URL.revokeObjectURL(url);
+};
+
+
+const noiseLabels = ['None', 'Low', 'Medium', 'High'];
+
+document.getElementById('sl-hr').oninput = e => {
+  document.getElementById('out-hr').textContent = e.target.value + ' bpm';
+  updateMetrics();
+};
+document.getElementById('sl-amp').oninput = e => {
+  document.getElementById('out-amp').textContent = parseFloat(e.target.value).toFixed(1) + '×';
+};
+document.getElementById('sl-noise').oninput = e => {
+  document.getElementById('out-noise').textContent = noiseLabels[e.target.value];
+};
+document.getElementById('sl-sweep').oninput = e => {
+  document.getElementById('out-sweep').textContent = e.target.value + ' s';
+};
+document.getElementById('sel-mode').onchange = () => updateMetrics();
+
+
+window.addEventListener('resize', () => {
+  resize();
+  const { sweep } = getParams();
+  drawGrid(canvas.width, canvas.height, sweep);
+});
+
+resize();
+updateMetrics();
+drawGrid(canvas.width, canvas.height, 6);
+</script>
+</body>
+</html>
