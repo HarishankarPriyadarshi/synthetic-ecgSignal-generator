@@ -307,6 +307,122 @@
     color: rgba(30,80,140,0.35);
     letter-spacing: 0.04em;
   }
+
+  /* ---- Noise source rows ---- */
+  .noise-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .noise-row:last-child { margin-bottom: 0; }
+
+  .noise-check {
+    width: 15px;
+    height: 15px;
+    accent-color: #0e7fc2;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .noise-name {
+    font-size: 13px;
+    color: var(--muted);
+    min-width: 92px;
+    flex-shrink: 0;
+  }
+
+  .noise-row input[type=range] { flex: 1; }
+  .noise-row.disabled .noise-name,
+  .noise-row.disabled .ctrl-val { opacity: 0.35; }
+  .noise-row.disabled input[type=range] { opacity: 0.35; pointer-events: none; }
+
+  .pl-freq {
+    display: flex;
+    gap: 12px;
+    margin-left: 102px;
+    margin-top: -4px;
+    margin-bottom: 10px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .pl-freq label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+  .pl-freq input[type=radio] { accent-color: #0e7fc2; cursor: pointer; }
+
+  /* ---- Live equation / metrics panel ---- */
+  .eq-panel { grid-column: 1 / -1; }
+
+  .eq-equation {
+    font-family: 'Cascadia Code', 'Consolas', monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    color: #0e4fa0;
+    overflow-x: auto;
+    white-space: pre;
+    margin-bottom: 12px;
+  }
+
+  .eq-coeff-note {
+    font-size: 11px;
+    color: var(--muted);
+    margin: -8px 0 12px 2px;
+  }
+
+  .eq-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+    gap: 8px;
+  }
+
+  .eq-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 10px;
+  }
+
+  .eq-item .eq-label {
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 3px;
+  }
+
+  .eq-item .eq-value {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    word-break: break-word;
+  }
+
+  /* ---- Interactive tooltip / crosshair ---- */
+  #ecg-tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: rgba(20,40,60,0.92);
+    color: #eaf4fb;
+    font-family: 'Cascadia Code', 'Consolas', monospace;
+    font-size: 11px;
+    line-height: 1.5;
+    padding: 6px 9px;
+    border-radius: 6px;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translate(-50%, -100%);
+    transition: opacity 0.08s;
+    z-index: 5;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+  }
+  #ecg-tooltip.visible { opacity: 1; }
+  #ecg-tooltip .tt-row span:first-child { color: rgba(234,244,251,0.55); margin-right: 6px; }
+
+  #ecg-canvas { cursor: crosshair; }
 </style>
 </head>
 <body>
@@ -327,10 +443,15 @@
 </header>
 
 
-<div class="canvas-wrap">
+<div class="canvas-wrap" id="canvas-wrap">
   <canvas id="ecg-canvas" role="img" aria-label="Real-time ECG waveform for Lead II"></canvas>
   <span class="canvas-label">Lead II &nbsp;·&nbsp; 25 mm/s &nbsp;·&nbsp; 10 mm/mV</span>
   <span class="canvas-speed">500 Hz</span>
+  <div id="ecg-tooltip">
+    <div class="tt-row"><span>Time</span><span id="tt-time">0.000 s</span></div>
+    <div class="tt-row"><span>Amplitude</span><span id="tt-amp">0.00 mV</span></div>
+    <div class="tt-row"><span>Sample</span><span id="tt-sample">0</span></div>
+  </div>
 </div>
 
 
@@ -366,24 +487,22 @@
 
 <div class="controls">
   <div class="ctrl-card">
-    <div class="ctrl-title">Signal Parameters</div>
+    <div class="ctrl-title">Signal Parameters (RR-driven)</div>
 
     <div class="ctrl-row">
-      <span class="ctrl-name">Heart Rate</span>
-      <input type="range" id="sl-hr" min="30" max="180" value="72" step="1">
-      <span class="ctrl-val" id="out-hr">72 bpm</span>
+      <span class="ctrl-name">RR Interval</span>
+      <input type="range" id="sl-rr" min="300" max="2000" value="833" step="5">
+      <span class="ctrl-val" id="out-rr">833 ms</span>
+    </div>
+    <div class="ctrl-row" style="margin-top:-4px">
+      <span class="ctrl-name" style="font-size:11px;color:var(--muted)">→ Heart Rate</span>
+      <span class="ctrl-val" id="out-hr-derived" style="color:#0e7fc2;flex:1;text-align:right">72 bpm</span>
     </div>
 
     <div class="ctrl-row">
       <span class="ctrl-name">Amplitude</span>
       <input type="range" id="sl-amp" min="0.3" max="2.0" value="1.0" step="0.1">
       <span class="ctrl-val" id="out-amp">1.0×</span>
-    </div>
-
-    <div class="ctrl-row">
-      <span class="ctrl-name">Noise</span>
-      <input type="range" id="sl-noise" min="0" max="3" value="1" step="1">
-      <span class="ctrl-val" id="out-noise">Low</span>
     </div>
   </div>
 
@@ -404,6 +523,76 @@
       </div>
     </div>
   </div>
+
+  <div class="ctrl-card">
+    <div class="ctrl-title">Fourier Synthesis</div>
+    <div class="ctrl-row">
+      <span class="ctrl-name">Harmonics</span>
+      <input type="range" id="sl-harm" min="20" max="160" value="100" step="10">
+      <span class="ctrl-val" id="out-harm">100</span>
+    </div>
+    <div style="font-size:11px;color:var(--muted);margin-top:4px">
+      Higher harmonic count reproduces sharper QRS morphology more faithfully.
+    </div>
+  </div>
+
+  <div class="ctrl-card">
+    <div class="ctrl-title">Noise Sources (composable)</div>
+
+    <div class="noise-row" id="row-baseline">
+      <input type="checkbox" class="noise-check" id="chk-baseline">
+      <span class="noise-name">Baseline Wander</span>
+      <input type="range" id="sl-baseline" min="0" max="100" value="40" step="1">
+      <span class="ctrl-val" id="out-baseline">40%</span>
+    </div>
+
+    <div class="noise-row" id="row-powerline">
+      <input type="checkbox" class="noise-check" id="chk-powerline">
+      <span class="noise-name">Power Line</span>
+      <input type="range" id="sl-powerline" min="0" max="100" value="30" step="1">
+      <span class="ctrl-val" id="out-powerline">30%</span>
+    </div>
+    <div class="pl-freq">
+      <label><input type="radio" name="pl-hz" value="50" checked> 50 Hz</label>
+      <label><input type="radio" name="pl-hz" value="60"> 60 Hz</label>
+    </div>
+
+    <div class="noise-row" id="row-emg">
+      <input type="checkbox" class="noise-check" id="chk-emg">
+      <span class="noise-name">Muscle (EMG)</span>
+      <input type="range" id="sl-emg" min="0" max="100" value="35" step="1">
+      <span class="ctrl-val" id="out-emg">35%</span>
+    </div>
+
+    <div class="noise-row" id="row-motion">
+      <input type="checkbox" class="noise-check" id="chk-motion">
+      <span class="noise-name">Motion Artifact</span>
+      <input type="range" id="sl-motion" min="0" max="100" value="30" step="1">
+      <span class="ctrl-val" id="out-motion">30%</span>
+    </div>
+  </div>
+
+  <div class="ctrl-card eq-panel">
+    <div class="ctrl-title">Live Fourier Equation &amp; Real-Time Data</div>
+    <div class="eq-equation" id="eq-equation">ECG(&phi;) = a&#8320; + &Sigma; [a&#8345;cos(2&pi;n&phi;) + b&#8345;sin(2&pi;n&phi;)]</div>
+    <div class="eq-coeff-note" id="eq-coeff-note">Coefficients update when rhythm mode or harmonic count changes.</div>
+    <div class="eq-grid">
+      <div class="eq-item"><div class="eq-label">RR Interval</div><div class="eq-value" id="eq-rr">833 ms</div></div>
+      <div class="eq-item"><div class="eq-label">Heart Rate</div><div class="eq-value" id="eq-hr">72 bpm</div></div>
+      <div class="eq-item"><div class="eq-label">Fundamental Freq</div><div class="eq-value" id="eq-freq">1.20 Hz</div></div>
+      <div class="eq-item"><div class="eq-label">Sampling Rate</div><div class="eq-value" id="eq-fs">500 Hz</div></div>
+      <div class="eq-item"><div class="eq-label">Harmonics (N)</div><div class="eq-value" id="eq-harm">100</div></div>
+      <div class="eq-item"><div class="eq-label">Amplitude Scale</div><div class="eq-value" id="eq-ampscale">1.0×</div></div>
+      <div class="eq-item"><div class="eq-label">Rhythm</div><div class="eq-value" id="eq-rhythm">Normal</div></div>
+      <div class="eq-item"><div class="eq-label">Beat Number</div><div class="eq-value" id="eq-beat">0</div></div>
+      <div class="eq-item"><div class="eq-label">Sim Time</div><div class="eq-value" id="eq-simtime">0.000 s</div></div>
+      <div class="eq-item"><div class="eq-label">Sample Index</div><div class="eq-value" id="eq-sampleidx">0</div></div>
+      <div class="eq-item"><div class="eq-label">Active Noise</div><div class="eq-value" id="eq-noise">None</div></div>
+      <div class="eq-item"><div class="eq-label">Noise Magnitudes</div><div class="eq-value" id="eq-noisemag">—</div></div>
+    </div>
+    <div class="eq-coeff-note" style="margin-top:10px;margin-bottom:2px">Fourier coefficients a&#8345;, b&#8345; (unit amplitude, first 8 harmonics shown):</div>
+    <div class="eq-equation" id="eq-coeffs" style="margin-bottom:0">a&#8320; = 0.000</div>
+  </div>
 </div>
 
 
@@ -415,16 +604,40 @@
 </div>
 
 <footer>
-  Demo model &nbsp;·&nbsp; McSharry et al. (2003) IEEE Trans. Biomed. Eng.
+  Demo model &nbsp;·&nbsp; Original Fourier-series ECG synthesis &nbsp;·&nbsp; Educational use only, not for clinical decisions
 </footer>
 
 
 <script>
+/* =====================================================================
+   ECG SIMULATOR — Fourier-Series Synthesis Engine
+   ---------------------------------------------------------------------
+   Architecture (modular, see individual sections below):
+     - MorphologyLibrary      : per-rhythm target beat shape parameters
+     - FourierECGGenerator    : builds target waveform, computes true
+                                 Fourier coefficients, synthesizes signal
+     - RRIntervalGenerator    : RR-interval-first beat timing (HR derived)
+     - NoiseGenerator         : baseline wander / powerline / EMG / motion
+     - MetricsCalculator      : HR, PR, QRS, QT derived measurements
+     - AxisRenderer           : clinical-paper grid + calibrated axes
+     - CanvasRenderer         : trace plotting or ce
+     - TooltipController      : crosshair + nearest-sample tooltip
+     - EquationPanel          : live Fourier equation + real-time readouts
+     - ExportModule           : CSV export
+     - SimulationEngine       : orchestrates the render/update loop
+   ===================================================================== */
 
-const SAMPLE_RATE = 500;
-const MM_PER_SEC  = 25;
+const SAMPLE_RATE = 500;      // Hz — fixed acquisition rate
+const MM_PER_SEC  = 25;       // clinical paper speed
+const SPF         = Math.round(SAMPLE_RATE / 60); // samples generated per animation frame
 
 
+/* ---------------------------------------------------------------------
+   1. MORPHOLOGY LIBRARY
+   Relative wave amplitudes ("mV") and timing fractions (of one RR period)
+   for each supported rhythm. This is the *only* rhythm-specific input;
+   everything downstream (Fourier coefficients, metrics) is derived from it.
+   --------------------------------------------------------------------- */
 const MORPHOLOGY = {
   normal: {
     pAmp:0.12, qAmp:0.03,  rAmp:0.90, sAmp:0.15, tAmp:0.28,
@@ -452,65 +665,251 @@ const RHYTHMS = {
 };
 
 
-function gaussian(x, mu, sigma) {
-  return Math.exp(-0.5 * Math.pow((x - mu) / sigma, 2));
+/* ---------------------------------------------------------------------
+   2. FOURIER ECG GENERATOR
+   Instead of summing Gaussian "bumps" directly at render time (the
+   classic McSharry-style approach), this module:
+     (a) builds a target P-QRS-T waveform out of compact-support raised-
+         cosine pulses (an original, non-Gaussian pulse shape — finite
+         duration rather than infinite Gaussian tails),
+     (b) numerically computes the *true* Fourier series coefficients
+         (a0, an, bn) of that target waveform by discrete integration
+         over one cardiac cycle,
+     (c) reconstructs the ECG at playback time purely from those
+         coefficients: ECG(phi) = a0 + sum[ an*cos(2*pi*n*phi) + bn*sin(2*pi*n*phi) ]
+   Changing rhythm morphology changes the target waveform, which changes
+   the coefficients — so "morphology change" always flows through the
+   Fourier representation, never through a separate rendering path.
+   --------------------------------------------------------------------- */
+const FourierECGGenerator = (() => {
+
+  const TARGET_RESOLUTION = 1024;   // samples used to numerically integrate one cycle
+  const coeffCache = {};            // keyed by "mode_harmonics"
+
+  // Raised-cosine pulse: compact support on phi in [center-halfWidth, center+halfWidth],
+  // cyclic on the unit circle so wraparound at phase 0/1 is seamless.
+  function raisedCosinePulse(phase, center, halfWidth, amplitude) {
+    let d = phase - center;
+    d -= Math.round(d);              // wrap to [-0.5, 0.5)
+    if (Math.abs(d) > halfWidth) return 0;
+    return amplitude * 0.5 * (1 + Math.cos(Math.PI * d / halfWidth));
+  }
+
+  // Converts the compact MORPHOLOGY descriptor into explicit pulse
+  // centers / half-widths for P, Q, R, S, T.
+  function deriveWaveShape(m) {
+    return {
+      pAmp: m.pAmp, pCenter: m.prFrac * 0.5,                                pHW: Math.max(0.010, m.pW * 1.30),
+      qAmp: m.qAmp, qCenter: m.prFrac - m.qrsW * 0.30,                      qHW: Math.max(0.003, m.qrsW * 0.25),
+      rAmp: m.rAmp, rCenter: m.prFrac,                                     rHW: Math.max(0.003, m.qrsW * 0.25),
+      sAmp: m.sAmp, sCenter: m.prFrac + m.qrsW * 0.30,                      sHW: Math.max(0.003, m.qrsW * 0.25),
+      tAmp: m.tAmp, tCenter: m.prFrac + m.qrsW + m.stFrac + m.tFrac * 0.5,   tHW: Math.max(0.010, m.tW * 1.30)
+    };
+  }
+
+  function targetWaveformAt(phase, w) {
+    return (
+      raisedCosinePulse(phase, w.pCenter, w.pHW,  w.pAmp) +
+      raisedCosinePulse(phase, w.qCenter, w.qHW, -w.qAmp) +
+      raisedCosinePulse(phase, w.rCenter, w.rHW,  w.rAmp) +
+      raisedCosinePulse(phase, w.sCenter, w.sHW, -w.sAmp) +
+      raisedCosinePulse(phase, w.tCenter, w.tHW,  w.tAmp)
+    );
+  }
+
+  // Numerically integrates the Fourier coefficients of the target
+  // waveform via discrete summation (equivalent to trapezoidal
+  // integration on a uniform grid over one full period).
+  function computeCoefficients(waveShape, harmonics) {
+    const N = TARGET_RESOLUTION;
+    const target = new Float64Array(N);
+    for (let i = 0; i < N; i++) target[i] = targetWaveformAt(i / N, waveShape);
+
+    let a0 = 0;
+    for (let i = 0; i < N; i++) a0 += target[i];
+    a0 /= N;
+
+    const an = new Float64Array(harmonics + 1);
+    const bn = new Float64Array(harmonics + 1);
+    for (let n = 1; n <= harmonics; n++) {
+      let sa = 0, sb = 0;
+      for (let i = 0; i < N; i++) {
+        const theta = 2 * Math.PI * n * i / N;
+        sa += target[i] * Math.cos(theta);
+        sb += target[i] * Math.sin(theta);
+      }
+      an[n] = 2 * sa / N;
+      bn[n] = 2 * sb / N;
+    }
+    return { a0, an, bn, harmonics };
+  }
+
+  // Public: fetch (and cache) the coefficient set for a rhythm mode +
+  // harmonic count. Recomputed only when mode or harmonics change.
+  function getCoefficients(mode, harmonics) {
+    const key = mode + '_' + harmonics;
+    if (!coeffCache[key]) {
+      const m = MORPHOLOGY[mode] || MORPHOLOGY.normal;
+      coeffCache[key] = computeCoefficients(deriveWaveShape(m), harmonics);
+    }
+    return coeffCache[key];
+  }
+
+  // Reconstructs ECG(phi) from Fourier coefficients using the angle-
+  // addition recurrence (avoids N separate Math.cos/sin calls per sample):
+  //   cos((n+1)th) = cos(nth)cos(th) - sin(nth)sin(th)
+  //   sin((n+1)th) = sin(nth)cos(th) + cos(nth)sin(th)
+  function synthesize(phase, coeffs) {
+    const theta = 2 * Math.PI * phase;
+    const cosT = Math.cos(theta), sinT = Math.sin(theta);
+    let cosN = cosT, sinN = sinT;
+    let v = coeffs.a0;
+    const H = coeffs.harmonics;
+    for (let n = 1; n <= H; n++) {
+      v += coeffs.an[n] * cosN + coeffs.bn[n] * sinN;
+      const nextCos = cosN * cosT - sinN * sinT;
+      const nextSin = sinN * cosT + cosN * sinT;
+      cosN = nextCos; sinN = nextSin;
+    }
+    return v;
+  }
+
+  return { getCoefficients, synthesize };
+})();
+
+
+/* ---------------------------------------------------------------------
+   3. RR INTERVAL GENERATOR
+   RR interval is the PRIMARY driving parameter (as in real ECG
+   acquisition systems). Heart rate is always a *derived* quantity:
+   HR = 60 / RR(seconds). Natural beat-to-beat variability is layered
+   on top of the user's target RR: gentle respiratory-sinus-arrhythmia-
+   style modulation for organized rhythms, and large irregular jitter
+   for atrial fibrillation ("irregularly irregular").
+   --------------------------------------------------------------------- */
+class RRIntervalGenerator {
+  constructor() {
+    this.simTimeSec = 0;   // accumulated time, drives slow RSA modulation
+    this.lastRRms    = 833;
+  }
+
+  next(targetRRms, mode) {
+    let rr;
+    if (mode === 'afib') {
+      // Irregularly irregular: no fixed pattern, wide random spread.
+      rr = targetRRms * (1 + (Math.random() - 0.5) * 0.6);
+      rr = Math.max(280, rr);
+    } else {
+      // Respiratory sinus arrhythmia: slow ~0.25 Hz sinusoidal modulation
+      // plus small beat-to-beat jitter — mimics natural HR variability.
+      this.simTimeSec += targetRRms / 1000;
+      const rsa    = Math.sin(2 * Math.PI * 0.25 * this.simTimeSec) * targetRRms * 0.03;
+      const jitter = (Math.random() - 0.5) * targetRRms * 0.02;
+      rr = targetRRms + rsa + jitter;
+    }
+    this.lastRRms = rr;
+    return rr;
+  }
 }
 
-function beatSample(t, period, m, amp) {
-  const tp = t / period;
-  const p  =  m.pAmp * amp * gaussian(tp, m.prFrac * 0.5,         m.pW);
-  const q  = -m.qAmp * amp * gaussian(tp, m.prFrac - m.qrsW*0.3,  m.qrsW*0.15);
-  const r  =  m.rAmp * amp * gaussian(tp, m.prFrac,               m.qrsW*0.12);
-  const s  = -m.sAmp * amp * gaussian(tp, m.prFrac + m.qrsW*0.3,  m.qrsW*0.15);
-  const tc =  m.prFrac + m.qrsW + m.stFrac + m.tFrac*0.5;
-  const tv =  m.tAmp  * amp * gaussian(tp, tc,                    m.tW);
-  return p + q + r + s + tv;
+
+/* ---------------------------------------------------------------------
+   4. NOISE GENERATOR
+   Four clinically-recognized ECG noise sources, independently
+   toggleable and composable (signal = ECG + wander + powerline + EMG + motion).
+   --------------------------------------------------------------------- */
+class NoiseGenerator {
+  constructor(sampleRate) {
+    this.fs = sampleRate;
+    this.t  = 0;
+    this.emgBurstActive    = false;
+    this.emgBurstRemaining = 0;
+    this.motionValue       = 0;
+    this.motionDecay       = 0.94;
+  }
+
+  // dt: seconds per sample. config: per-source {enabled, intensity(0-1), freq?}
+  step(dt, config) {
+    this.t += dt;
+    let total = 0;
+    const mags = {}; // for equation-panel readout
+
+    if (config.baseline.enabled) {
+      const amp  = config.baseline.intensity;
+      const resp = Math.sin(2 * Math.PI * 0.25 * this.t) * 0.5;         // respiration ~0.25 Hz
+      const body = Math.sin(2 * Math.PI * 0.05 * this.t + 1.3) * 0.5;   // slow drift ~0.05 Hz
+      const v = amp * 0.40 * (resp + body);
+      total += v;
+      mags.baseline = amp;
+    }
+
+    if (config.powerline.enabled) {
+      const amp = config.powerline.intensity;
+      const v = amp * 0.05 * Math.sin(2 * Math.PI * config.powerline.freq * this.t);
+      total += v;
+      mags.powerline = amp;
+    }
+
+    if (config.emg.enabled) {
+      // Intermittent high-frequency bursts rather than continuous hiss.
+      if (!this.emgBurstActive && Math.random() < 0.002) {
+        this.emgBurstActive = true;
+        this.emgBurstRemaining = Math.floor((0.1 + Math.random() * 0.3) * this.fs);
+      }
+      if (this.emgBurstActive) {
+        const amp = config.emg.intensity;
+        total += amp * 0.15 * (Math.random() - 0.5) * 2;
+        this.emgBurstRemaining--;
+        if (this.emgBurstRemaining <= 0) this.emgBurstActive = false;
+      }
+      mags.emg = config.emg.intensity;
+    }
+
+    if (config.motion.enabled) {
+      // Rare large transient spikes with exponential decay (electrode movement).
+      if (Math.random() < 0.0006) {
+        this.motionValue = (Math.random() - 0.5) * 2 * config.motion.intensity * 1.2;
+        this.motionDecay  = 0.92 + Math.random() * 0.06;
+      }
+      total += this.motionValue;
+      this.motionValue *= this.motionDecay;
+      if (Math.abs(this.motionValue) < 0.001) this.motionValue = 0;
+      mags.motion = config.motion.intensity;
+    }
+
+    return { value: total, mags };
+  }
 }
 
-function noiseVal(level, amp) {
-  const mag = [0, 0.01, 0.025, 0.06][Math.min(level, 3)];
-  return (Math.random() - 0.5) * 2 * mag * amp;
-}
 
-function getRRms(hr, mode) {
-  const base = 60000 / hr;
-  return mode === 'afib' ? base + (Math.random() - 0.5) * base * 0.30 : base;
-}
-
-function calculateIntervals(hr, mode) {
-  const rr = Math.round(60000 / hr);
-  const m  = MORPHOLOGY[mode] || MORPHOLOGY.normal;
-  return {
-    hr,
-    rr,
-    pr:     mode === 'afib' ? null : Math.round(m.prFrac * rr * 0.9),
-    qrs:    Math.round(m.qrsW * rr * 2.2),
-    qt:     Math.round(rr * 0.4 * Math.sqrt(rr / 1000) * 0.88),
-    rhythm: RHYTHMS[mode] || 'Unknown'
-  };
-}
+/* ---------------------------------------------------------------------
+   5. METRICS CALCULATOR
+   --------------------------------------------------------------------- */
+const MetricsCalculator = {
+  compute(rrMs, mode) {
+    const hr = 60000 / rrMs;
+    const m  = MORPHOLOGY[mode] || MORPHOLOGY.normal;
+    return {
+      hr:     Math.round(hr),
+      rr:     Math.round(rrMs),
+      pr:     mode === 'afib' ? null : Math.round(m.prFrac * rrMs * 0.9),
+      qrs:    Math.round(m.qrsW * rrMs * 2.2),
+      qt:     Math.round(rrMs * 0.4 * Math.sqrt(rrMs / 1000) * 0.88),
+      rhythm: RHYTHMS[mode] || 'Unknown'
+    };
+  }
+};
 
 
-const canvas     = document.getElementById('ecg-canvas');
-const ctx        = canvas.getContext('2d');
-let running      = false;
-let animId       = null;
-let beatPhase    = 0;
-let curPeriod    = 0;
-let scrollBuf    = [];
-let csvBuf       = [];
-let sampleIdx    = 0;
+/* ---------------------------------------------------------------------
+   6 & 7. CANVAS / AXIS RENDERER
+   Plot area is inset by a margin so a proper mV / seconds axis frame
+   can be drawn around the clinical-paper grid.
+   --------------------------------------------------------------------- */
+const canvas = document.getElementById('ecg-canvas');
+const ctx    = canvas.getContext('2d');
 
-
-function getParams() {
-  return {
-    hr:    parseInt(document.getElementById('sl-hr').value),
-    amp:   parseFloat(document.getElementById('sl-amp').value),
-    noise: parseInt(document.getElementById('sl-noise').value),
-    mode:  document.getElementById('sel-mode').value,
-    sweep: parseInt(document.getElementById('sl-sweep').value)
-  };
-}
+const MARGIN = { left: 42, right: 8, top: 8, bottom: 20 };
 
 function resize() {
   const rect = canvas.parentElement.getBoundingClientRect();
@@ -518,11 +917,18 @@ function resize() {
   canvas.height = 220;
 }
 
+function plotDimensions() {
+  return {
+    W: canvas.width - MARGIN.left - MARGIN.right,
+    H: canvas.height - MARGIN.top - MARGIN.bottom
+  };
+}
 
-function drawGrid(W, H, sweep) {
+function drawGrid(W, H) {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, W, H);
 
+  const sweep = getParams().sweep;
   const mmPx = W / (sweep * MM_PER_SEC);
   ctx.lineWidth = 0.5;
   for (let x = 0; x <= W; x += mmPx) {
@@ -537,12 +943,43 @@ function drawGrid(W, H, sweep) {
   }
 }
 
+// Calibration shared between trace drawing, axis labels and the tooltip.
+function getCalibration(H) {
+  return { baseline: H * 0.55, yScale: H * 0.36 };
+}
+
+function drawAxes(W, H, sweep) {
+  const { baseline, yScale } = getCalibration(H);
+  ctx.save();
+  ctx.font = '10px monospace';
+  ctx.fillStyle = 'rgba(20,50,80,0.55)';
+  ctx.strokeStyle = 'rgba(20,50,80,0.35)';
+  ctx.lineWidth = 1;
+
+  // X-axis: time ticks every second, in the bottom margin.
+  ctx.textAlign = 'center';
+  for (let s = 0; s <= sweep; s++) {
+    const x = (s / sweep) * W;
+    ctx.beginPath(); ctx.moveTo(x, H); ctx.lineTo(x, H + 4); ctx.stroke();
+    ctx.fillText(s + 's', Math.min(Math.max(x, 10), W - 8), H + 15);
+  }
+
+  // Y-axis: mV calibration ticks in the left margin.
+  ctx.textAlign = 'right';
+  [-2, -1, 0, 1, 2].forEach(mv => {
+    const y = baseline - mv * yScale;
+    if (y < -6 || y > H + 6) return;
+    ctx.beginPath(); ctx.moveTo(-4, y); ctx.lineTo(0, y); ctx.stroke();
+    ctx.fillText((mv > 0 ? '+' : '') + mv + ' mV', -7, y + 3);
+  });
+  ctx.restore();
+}
+
 function drawTrace(W, H, sweep) {
   if (scrollBuf.length < 2) return;
-  const baseline  = H * 0.55;
-  const yScale    = H * 0.36;
-  const totalPts  = Math.round(sweep * SAMPLE_RATE);
-  const start     = Math.max(0, scrollBuf.length - totalPts);
+  const { baseline, yScale } = getCalibration(H);
+  const totalPts = Math.round(sweep * SAMPLE_RATE);
+  const start    = Math.max(0, scrollBuf.length - totalPts);
 
   ctx.strokeStyle = '#0e4fa0';
   ctx.lineWidth   = 1.6;
@@ -555,54 +992,249 @@ function drawTrace(W, H, sweep) {
   }
   ctx.stroke();
 
- 
+  // Sweep cursor (current write head)
   const cx = ((scrollBuf.length - start) / totalPts) * W;
   ctx.strokeStyle = 'rgba(0,0,0,0.06)';
   ctx.lineWidth   = 1;
   ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
 }
 
+function drawCrosshair(W, H) {
+  if (!hover.active || scrollBuf.length < 2) return;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(14,79,160,0.45)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath(); ctx.moveTo(hover.px, 0); ctx.lineTo(hover.px, H); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#0e7fc2';
+  ctx.beginPath(); ctx.arc(hover.px, hover.py, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(hover.px, hover.py, 4, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+}
 
-const SPF = Math.round(SAMPLE_RATE / 60);   // samples per frame at 60fps
+// Renders one full frame: grid + axes + trace + crosshair, inside the
+// margin-inset plot area. Called both from the animation loop and from
+// mouse/resize handlers so the display stays correct while paused too.
+function renderFrame() {
+  const { sweep } = getParams();
+  const { W, H } = plotDimensions();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.save();
+  ctx.translate(MARGIN.left, MARGIN.top);
+  drawGrid(W, H);
+  drawTrace(W, H, sweep);
+  drawCrosshair(W, H);
+  ctx.restore();
+  drawAxes(W, H, sweep);
+}
+
+
+/* ---------------------------------------------------------------------
+   8. TOOLTIP CONTROLLER
+   Nearest-sample lookup + crosshair marker, driven by mouse position.
+   --------------------------------------------------------------------- */
+const hover = { active: false, px: 0, py: 0 };
+const tooltipEl = document.getElementById('ecg-tooltip');
+
+function handlePointerMove(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const { W, H } = plotDimensions();
+  const localX = clientX - rect.left - MARGIN.left;
+  const localY = clientY - rect.top - MARGIN.top;
+
+  if (localX < 0 || localX > W || scrollBuf.length < 2) { hideTooltip(); return; }
+
+  const { sweep } = getParams();
+  const totalPts = Math.round(sweep * SAMPLE_RATE);
+  const start    = Math.max(0, scrollBuf.length - totalPts);
+  const bufIdx   = Math.round((localX / W) * totalPts) + start;
+
+  if (bufIdx < start || bufIdx >= scrollBuf.length) { hideTooltip(); return; }
+
+  const { baseline, yScale } = getCalibration(H);
+  const value  = scrollBuf[bufIdx];
+  const px = ((bufIdx - start) / totalPts) * W;
+  const py = baseline - value * yScale;
+  const absSampleIndex = bufferStartSampleIndex + bufIdx;
+  const timeSec = absSampleIndex / SAMPLE_RATE;
+
+  hover.active = true; hover.px = px; hover.py = py;
+
+  document.getElementById('tt-time').textContent   = timeSec.toFixed(3) + ' s';
+  document.getElementById('tt-amp').textContent     = (value >= 0 ? '+' : '') + value.toFixed(3) + ' mV';
+  document.getElementById('tt-sample').textContent  = absSampleIndex;
+
+  tooltipEl.style.left = (MARGIN.left + px) + 'px';
+  tooltipEl.style.top  = (MARGIN.top + py - 10) + 'px';
+  tooltipEl.classList.add('visible');
+
+  renderFrame();
+}
+
+function hideTooltip() {
+  if (!hover.active) return;
+  hover.active = false;
+  tooltipEl.classList.remove('visible');
+  renderFrame();
+}
+
+canvas.addEventListener('mousemove', e => handlePointerMove(e.clientX, e.clientY));
+canvas.addEventListener('mouseleave', hideTooltip);
+canvas.addEventListener('touchmove', e => {
+  if (e.touches.length) { handlePointerMove(e.touches[0].clientX, e.touches[0].clientY); e.preventDefault(); }
+}, { passive: false });
+canvas.addEventListener('touchend', hideTooltip);
+
+
+/* ---------------------------------------------------------------------
+   9. EQUATION PANEL
+   Renders the live Fourier equation (first few harmonics, for
+   readability) plus a coefficient table and the full set of real-time
+   simulation values.
+   --------------------------------------------------------------------- */
+const EquationPanel = {
+  lastUpdateMs: 0,
+
+  update(params, coeffs, rrMs, hrBpm, beatCount, noiseResult, force) {
+    const now = performance.now();
+    if (!force && now - this.lastUpdateMs < 150) return; // throttle DOM writes
+    this.lastUpdateMs = now;
+
+    const shown = Math.min(6, coeffs.harmonics);
+    let eqStr = 'ECG(t) = ' + params.amp.toFixed(2) + ' \u00d7 [ a\u2080';
+    for (let n = 1; n <= shown; n++) {
+      eqStr += ' + a' + n + '\u00b7cos(2\u03c0\u00b7' + n + '\u00b7\u03c6) + b' + n + '\u00b7sin(2\u03c0\u00b7' + n + '\u00b7\u03c6)';
+    }
+    if (coeffs.harmonics > shown) eqStr += ' + \u2026 (' + (coeffs.harmonics - shown) + ' more harmonics)';
+    eqStr += ' ]\n\u03c6 = beat phase, 0\u21921 over one RR cycle';
+    document.getElementById('eq-equation').textContent = eqStr;
+
+    // Distinct numeric coefficient table (first 8 harmonics, unit amplitude).
+    const listCount = Math.min(8, coeffs.harmonics);
+    let coeffStr = 'a\u2080 = ' + coeffs.a0.toFixed(4);
+    for (let n = 1; n <= listCount; n++) {
+      coeffStr += '\na' + n + ' = ' + fmtSigned(coeffs.an[n]) + '   b' + n + ' = ' + fmtSigned(coeffs.bn[n]);
+    }
+    if (coeffs.harmonics > listCount) coeffStr += '\n\u2026 (' + (coeffs.harmonics - listCount) + ' more harmonic pairs not shown)';
+    document.getElementById('eq-coeffs').textContent = coeffStr;
+
+    document.getElementById('eq-coeff-note').textContent =
+      'Coefficients computed from the target P-QRS-T waveform for "' + params.mode + '" via numerical Fourier integration (' + coeffs.harmonics + ' harmonics).';
+
+    document.getElementById('eq-rr').textContent        = Math.round(rrMs) + ' ms';
+    document.getElementById('eq-hr').textContent         = Math.round(hrBpm) + ' bpm';
+    document.getElementById('eq-freq').textContent       = (hrBpm / 60).toFixed(2) + ' Hz';
+    document.getElementById('eq-fs').textContent         = SAMPLE_RATE + ' Hz';
+    document.getElementById('eq-harm').textContent       = coeffs.harmonics;
+    document.getElementById('eq-ampscale').textContent   = params.amp.toFixed(1) + '\u00d7';
+    document.getElementById('eq-rhythm').textContent     = RHYTHMS[params.mode] || params.mode;
+    document.getElementById('eq-beat').textContent       = beatCount;
+    document.getElementById('eq-simtime').textContent    = (sampleIdx / SAMPLE_RATE).toFixed(3) + ' s';
+    document.getElementById('eq-sampleidx').textContent  = sampleIdx;
+
+    const activeNoises = Object.keys(noiseResult.mags);
+    document.getElementById('eq-noise').textContent =
+      activeNoises.length ? activeNoises.map(k => noiseLabel(k)).join(', ') : 'None';
+    document.getElementById('eq-noisemag').textContent =
+      activeNoises.length ? activeNoises.map(k => noiseLabel(k) + ' ' + Math.round(noiseResult.mags[k] * 100) + '%').join(' \u00b7 ') : '\u2014';
+  }
+};
+
+function noiseLabel(key) {
+  return { baseline: 'Baseline', powerline: 'Powerline', emg: 'EMG', motion: 'Motion' }[key] || key;
+}
+
+function fmtSigned(v) {
+  return (v >= 0 ? '+' : '\u2212') + Math.abs(v).toFixed(3);
+}
+
+
+/* ---------------------------------------------------------------------
+   10. SIMULATION STATE + ORCHESTRATION
+   --------------------------------------------------------------------- */
+let running   = false;
+let animId    = null;
+let beatPhase = 0;          // samples elapsed within current beat
+let curPeriodSamples = 0;   // current beat length in samples
+let beatCount = 0;
+let scrollBuf = [];
+let csvBuf    = [];
+let sampleIdx = 0;
+let bufferStartSampleIndex = 0; // absolute sample index corresponding to scrollBuf[0]
+
+const rrGen    = new RRIntervalGenerator();
+const noiseGen = new NoiseGenerator(SAMPLE_RATE);
+
+function getParams() {
+  const plFreq = parseInt((document.querySelector('input[name="pl-hz"]:checked') || {}).value || '50');
+  return {
+    rrTarget: parseInt(document.getElementById('sl-rr').value),
+    amp:      parseFloat(document.getElementById('sl-amp').value),
+    mode:     document.getElementById('sel-mode').value,
+    sweep:    parseInt(document.getElementById('sl-sweep').value),
+    harmonics: parseInt(document.getElementById('sl-harm').value),
+    noiseConfig: {
+      baseline:  { enabled: document.getElementById('chk-baseline').checked, intensity: document.getElementById('sl-baseline').value / 100 },
+      powerline: { enabled: document.getElementById('chk-powerline').checked, intensity: document.getElementById('sl-powerline').value / 100, freq: plFreq },
+      emg:       { enabled: document.getElementById('chk-emg').checked, intensity: document.getElementById('sl-emg').value / 100 },
+      motion:    { enabled: document.getElementById('chk-motion').checked, intensity: document.getElementById('sl-motion').value / 100 }
+    }
+  };
+}
 
 function tick() {
-  const { hr, amp, noise, mode, sweep } = getParams();
-  const m = MORPHOLOGY[mode] || MORPHOLOGY.normal;
+  const params = getParams();
+  const coeffs = FourierECGGenerator.getCoefficients(params.mode, params.harmonics);
+
+  let lastNoiseResult = { value: 0, mags: {} };
 
   for (let s = 0; s < SPF; s++) {
-    if (curPeriod === 0)
-      curPeriod = Math.round((getRRms(hr, mode) / 1000) * SAMPLE_RATE);
+    if (curPeriodSamples === 0) {
+      const rrMs = rrGen.next(params.rrTarget, params.mode);
+      curPeriodSamples = Math.max(1, Math.round((rrMs / 1000) * SAMPLE_RATE));
+      beatCount++;
+    }
 
-    const v = beatSample(beatPhase, curPeriod, m, amp) + noiseVal(noise, amp);
+    const phaseFrac = beatPhase / curPeriodSamples;
+    const fourierVal = FourierECGGenerator.synthesize(phaseFrac, coeffs);
+    lastNoiseResult = noiseGen.step(1 / SAMPLE_RATE, params.noiseConfig);
+    const v = params.amp * fourierVal + lastNoiseResult.value;
+
     scrollBuf.push(v);
     csvBuf.push({ t: ((sampleIdx / SAMPLE_RATE) * 1000).toFixed(2), v: v.toFixed(5) });
     sampleIdx++;
 
-    const maxBuf = sweep * SAMPLE_RATE + 50;
-    if (scrollBuf.length > maxBuf)
-      scrollBuf.splice(0, scrollBuf.length - maxBuf);
+    const maxBuf = params.sweep * SAMPLE_RATE + 50;
+    if (scrollBuf.length > maxBuf) {
+      const trimCount = scrollBuf.length - maxBuf;
+      scrollBuf.splice(0, trimCount);
+      bufferStartSampleIndex += trimCount;
+    }
 
     beatPhase++;
-    if (beatPhase >= curPeriod) { beatPhase = 0; curPeriod = 0; }
+    if (beatPhase >= curPeriodSamples) { beatPhase = 0; curPeriodSamples = 0; }
   }
 
-  const W = canvas.width, H = canvas.height;
-  drawGrid(W, H, sweep);
-  drawTrace(W, H, sweep);
+  renderFrame();
+  updateMetrics(rrGen.lastRRms, params.mode);
+  EquationPanel.update(params, coeffs, rrGen.lastRRms, 60000 / rrGen.lastRRms, beatCount, lastNoiseResult, false);
 
   if (running) animId = requestAnimationFrame(tick);
 }
 
 
-function updateMetrics() {
-  const { hr, mode } = getParams();
-  const iv = calculateIntervals(hr, mode);
+function updateMetrics(rrMs, mode) {
+  const iv = MetricsCalculator.compute(rrMs, mode);
   document.getElementById('m-hr').innerHTML      = iv.hr + '<span class="metric-unit">bpm</span>';
   document.getElementById('m-rr').innerHTML      = iv.rr + '<span class="metric-unit">ms</span>';
-  document.getElementById('m-pr').innerHTML      = (iv.pr !== null ? iv.pr : '—') + '<span class="metric-unit">ms</span>';
+  document.getElementById('m-pr').innerHTML      = (iv.pr !== null ? iv.pr : '\u2014') + '<span class="metric-unit">ms</span>';
   document.getElementById('m-qrs').innerHTML     = iv.qrs + '<span class="metric-unit">ms</span>';
   document.getElementById('m-qt').innerHTML      = iv.qt + '<span class="metric-unit">ms</span>';
   document.getElementById('m-rhythm').textContent = iv.rhythm;
+
+  document.getElementById('out-hr-derived').textContent = iv.hr + ' bpm';
 }
 
 
@@ -614,6 +1246,9 @@ function setStatus(on) {
 }
 
 
+/* ---------------------------------------------------------------------
+   Controls: Start / Pause / Reset / Export
+   --------------------------------------------------------------------- */
 document.getElementById('btn-start').onclick = () => {
   if (running) return;
   running = true;
@@ -632,11 +1267,14 @@ document.getElementById('btn-reset').onclick = () => {
   running = false;
   setStatus(false);
   cancelAnimationFrame(animId);
-  beatPhase = 0; curPeriod = 0;
-  scrollBuf = []; csvBuf = []; sampleIdx = 0;
+  beatPhase = 0; curPeriodSamples = 0; beatCount = 0;
+  scrollBuf = []; csvBuf = []; sampleIdx = 0; bufferStartSampleIndex = 0;
   resize();
-  const { sweep } = getParams();
-  drawGrid(canvas.width, canvas.height, sweep);
+  renderFrame();
+  const params = getParams();
+  const coeffs = FourierECGGenerator.getCoefficients(params.mode, params.harmonics);
+  updateMetrics(params.rrTarget, params.mode);
+  EquationPanel.update(params, coeffs, params.rrTarget, 60000 / params.rrTarget, 0, { value: 0, mags: {} }, true);
 };
 
 document.getElementById('btn-csv').onclick = () => {
@@ -653,33 +1291,61 @@ document.getElementById('btn-csv').onclick = () => {
 };
 
 
-const noiseLabels = ['None', 'Low', 'Medium', 'High'];
+/* ---------------------------------------------------------------------
+   Control-panel wiring
+   --------------------------------------------------------------------- */
+function refreshStaticPanels() {
+  const params = getParams();
+  const coeffs = FourierECGGenerator.getCoefficients(params.mode, params.harmonics);
+  updateMetrics(params.rrTarget, params.mode);
+  EquationPanel.update(params, coeffs, params.rrTarget, 60000 / params.rrTarget, beatCount, { value: 0, mags: {} }, true);
+  if (!running) renderFrame();
+}
 
-document.getElementById('sl-hr').oninput = e => {
-  document.getElementById('out-hr').textContent = e.target.value + ' bpm';
-  updateMetrics();
+document.getElementById('sl-rr').oninput = e => {
+  const rr = parseInt(e.target.value);
+  document.getElementById('out-rr').textContent = rr + ' ms';
+  document.getElementById('out-hr-derived').textContent = Math.round(60000 / rr) + ' bpm';
+  if (!running) refreshStaticPanels();
 };
 document.getElementById('sl-amp').oninput = e => {
-  document.getElementById('out-amp').textContent = parseFloat(e.target.value).toFixed(1) + '×';
-};
-document.getElementById('sl-noise').oninput = e => {
-  document.getElementById('out-noise').textContent = noiseLabels[e.target.value];
+  document.getElementById('out-amp').textContent = parseFloat(e.target.value).toFixed(1) + '\u00d7';
+  if (!running) refreshStaticPanels();
 };
 document.getElementById('sl-sweep').oninput = e => {
   document.getElementById('out-sweep').textContent = e.target.value + ' s';
+  if (!running) renderFrame();
 };
-document.getElementById('sel-mode').onchange = () => updateMetrics();
+document.getElementById('sl-harm').oninput = e => {
+  document.getElementById('out-harm').textContent = e.target.value;
+  refreshStaticPanels();
+};
+document.getElementById('sel-mode').onchange = refreshStaticPanels;
+
+['baseline', 'powerline', 'emg', 'motion'].forEach(key => {
+  const chk = document.getElementById('chk-' + key);
+  const sl  = document.getElementById('sl-' + key);
+  const out = document.getElementById('out-' + key);
+  const row = document.getElementById('row-' + key);
+  const sync = () => {
+    row.classList.toggle('disabled', !chk.checked);
+    out.textContent = sl.value + '%';
+  };
+  chk.onchange = sync;
+  sl.oninput = sync;
+  sync();
+});
+document.querySelectorAll('input[name="pl-hz"]').forEach(r => r.onchange = () => {});
 
 
 window.addEventListener('resize', () => {
   resize();
-  const { sweep } = getParams();
-  drawGrid(canvas.width, canvas.height, sweep);
+  renderFrame();
 });
 
 resize();
-updateMetrics();
-drawGrid(canvas.width, canvas.height, 6);
+refreshStaticPanels();
+renderFrame();
 </script>
 </body>
 </html>
